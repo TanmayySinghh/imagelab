@@ -3,7 +3,7 @@ import * as Blockly from "blockly";
 import { Search, X } from "lucide-react";
 import { categories } from "../blocks/categories";
 import { operatorDocs } from "../data/operatorDocs";
-import { isSingletonBlockPresent } from "../utils/blockLimits";
+import { SINGLETON_BLOCK_TYPES, isSingletonBlockPresent } from "../utils/blockLimits";
 
 interface QuickBlockSearchModalProps {
   isOpen: boolean;
@@ -74,11 +74,15 @@ export default function QuickBlockSearchModal({
   };
 
   const isDisabled = (blockType: string): boolean =>
-    Boolean(workspace && isSingletonBlockPresent(workspace, blockType));
+    Boolean(
+      workspace &&
+      SINGLETON_BLOCK_TYPES.has(blockType) &&
+      isSingletonBlockPresent(workspace, blockType),
+    );
 
   const insertBlock = (blockType: string) => {
     if (workspace) {
-      if (isSingletonBlockPresent(workspace, blockType)) {
+      if (SINGLETON_BLOCK_TYPES.has(blockType) && isSingletonBlockPresent(workspace, blockType)) {
         return;
       }
       Blockly.Events.setGroup(true);

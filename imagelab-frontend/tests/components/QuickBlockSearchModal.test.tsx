@@ -63,6 +63,36 @@ describe("QuickBlockSearchModal", () => {
     expect((option as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("keeps non-singleton blocks enabled and insertable when already in workspace", () => {
+    const mockBlock = {
+      id: "g2",
+      initSvg: vi.fn(),
+      render: vi.fn(),
+      moveBy: vi.fn(),
+    };
+    const mockWorkspace = {
+      newBlock: vi.fn().mockReturnValue(mockBlock),
+      getMetricsManager: vi.fn().mockReturnValue({
+        getViewMetrics: vi.fn().mockReturnValue({ left: 0, top: 0 }),
+      }),
+      getAllBlocks: vi.fn().mockReturnValue([{ type: "blurring_applygaussianblur" }]),
+      getBlocksByType: vi.fn((t: string) => (t === "blurring_applygaussianblur" ? [{}] : [])),
+      centerOnBlock: vi.fn(),
+    } as unknown as Parameters<typeof QuickBlockSearchModal>[0]["workspace"];
+    const onClose = vi.fn();
+
+    render(<QuickBlockSearchModal isOpen={true} onClose={onClose} workspace={mockWorkspace} />);
+
+    const input = screen.getByLabelText("Search blocks");
+    fireEvent.change(input, { target: { value: "blurring_applygaussianblur" } });
+
+    const option = screen.getByRole("option", { name: /Gaussian Blur/i });
+    expect((option as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(option);
+    expect(mockWorkspace?.newBlock).toHaveBeenCalledWith("blurring_applygaussianblur");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("supports ArrowDown, ArrowUp selection and Escape", () => {
     const onClose = vi.fn();
     render(<QuickBlockSearchModal isOpen={true} onClose={onClose} workspace={null} />);
