@@ -108,13 +108,24 @@ export const transformationBlocks = [
           ["7 (broadest)", "7"],
         ],
       },
-      { type: "field_number", name: "ddepth", value: -1, min: -1, max: 6, precision: 1 },
+      {
+        type: "field_dropdown",
+        name: "ddepth",
+        options: [
+          ["Same as input (-1)", "-1"],
+          ["8-bit unsigned (0 / CV_8U)", "0"],
+          ["16-bit unsigned (2 / CV_16U)", "2"],
+          ["16-bit signed (3 / CV_16S)", "3"],
+          ["32-bit float (5 / CV_32F)", "5"],
+          ["64-bit float (6 / CV_64F)", "6"],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
     style: "transformation_style",
     tooltip:
-      "Apply Laplacian edge detection (second order derivative) - Detects regions of rapid intensity change. Kernel size controls the aperture (1, 3, 5, or 7) — larger values detect broader edges. Output depth: use -1 to match the source image depth (note: for 8-bit images, negative Laplacian responses are clipped to zero — use depth 6 / CV_64F to retain full signed output). Values 0–6 correspond to OpenCV depth constants. Useful for blob detection and sharpening edge transitions.",
+      "Apply Laplacian edge detection (second order derivative) - Detects regions of rapid intensity change. Kernel size controls the aperture (1, 3, 5, or 7) — larger values detect broader edges. Output depth: use -1 to match the source image depth (note: for 8-bit images, negative Laplacian responses are clipped to zero — use depth 6 / CV_64F to retain full signed output). Supported OpenCV depth constants: -1, 0 (CV_8U), 2 (CV_16U), 3 (CV_16S), 5 (CV_32F), and 6 (CV_64F). Useful for blob detection and sharpening edge transitions.",
   },
   {
     type: "transformation_skeletonization",

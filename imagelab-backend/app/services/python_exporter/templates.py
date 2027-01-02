@@ -1818,8 +1818,12 @@ def _filtering_laplacian(params: dict, var: str) -> tuple[list[str], bool]:
 
 @register("transformation_laplacian")
 def _transformation_laplacian(params: dict, var: str) -> tuple[list[str], bool]:
+    from app.operators.transformation.laplacian import _VALID_DDEPTH
+
     ksize = safe_int(params.get("ksize", 1), 1)
     ddepth = safe_int(params.get("ddepth", -1), -1)
+    if ddepth not in _VALID_DDEPTH:
+        raise ValueError(f"Invalid ddepth={ddepth}; must be one of {sorted(_VALID_DDEPTH)}")
     # Mirrors transformation Laplacian: ddepth -1 on uint8 uses a 64-bit result so
     # negative edges are kept, then convertScaleAbs takes the absolute value
     ddepth_expr = f"cv2.CV_64F if np.issubdtype({var}.dtype, np.integer) else -1" if ddepth == -1 else str(ddepth)

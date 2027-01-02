@@ -1,6 +1,8 @@
 import numpy as np
+import pytest
 
 from app.operators.transformation.laplacian import Laplacian
+from app.services.python_exporter.templates import OPERATOR_TEMPLATES
 
 # Black image with a bright white square – creates strong edges for Laplacian.
 _IMG = np.zeros((64, 64), dtype=np.uint8)
@@ -24,3 +26,8 @@ class TestLaplacian:
         result = Laplacian({"ksize": 3}).compute(_IMG)
         assert result.dtype == np.uint8
         assert result.max() <= 255
+
+    @pytest.mark.parametrize("bad_ddepth", [1, 4])
+    def test_exporter_rejects_unsupported_ddepth(self, bad_ddepth):
+        with pytest.raises(ValueError, match="ddepth"):
+            OPERATOR_TEMPLATES["transformation_laplacian"]({"ksize": 3, "ddepth": bad_ddepth}, "img")
