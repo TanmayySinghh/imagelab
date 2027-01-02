@@ -191,7 +191,16 @@ export function validatePipelineGraph(
   inputChannels: number = 3,
   isNestedBranch: boolean = false,
 ): ValidationResult {
+  return validateGraphInternal(graph, inputChannels, isNestedBranch).result;
+}
+
+function validateGraphInternal(
+  graph: PipelineGraph,
+  inputChannels: number = 3,
+  isNestedBranch: boolean = false,
+): { result: ValidationResult; outputChannels: number } {
   const warnings: ValidationWarning[] = [];
+  let outputChannels = inputChannels;
 
   // Check for Read Image block (only in root graph, not in branches)
   const hasReadImage = graph.nodes.some((node) => getNodeType(node) === "basic_readimage");
@@ -279,8 +288,11 @@ export function validatePipelineGraph(
         });
       }
 
-      // Validate control flow branches
+      // Validate control flow branches and compute merged output channels
+      let controlOutputChannels: number | undefined;
+      let isControlNode = false;
       if (CONTROL_BRANCHES[nodeType]) {
+        isControlNode = true;
         const required = CONTROL_BRANCHES[nodeType];
         const branchNames = Object.keys(node.branches || {});
         const missingBranches = required.filter((name) => !branchNames.includes(name));
@@ -294,23 +306,55 @@ export function validatePipelineGraph(
           });
         }
 
-        // Recursively validate branches
+        // Recursively validate branches and gather each branch's output channels
+        const branchChannelValues: number[] = [];
+        for (const name of required) {
+          const branchGraph = node.branches?.[name];
+          if (branchGraph && typeof branchGraph === "object" && "nodes" in branchGraph) {
+            const branchValidation = validateGraphInternal(
+              branchGraph as PipelineGraph,
+              primary,
+              true,
+            );
+            warnings.push(...branchValidation.result.warnings);
+            branchChannelValues.push(
+              (branchGraph as PipelineGraph).nodes.length > 0
+                ? branchValidation.outputChannels
+                : primary,
+            );
+          } else {
+            branchChannelValues.push(primary);
+          }
+        }
+        // Validate any unexpected extra branch keys without losing warnings
         if (node.branches) {
-          for (const branchGraph of Object.values(node.branches)) {
+          for (const [name, branchGraph] of Object.entries(node.branches)) {
+            if (required.includes(name)) continue;
             if (typeof branchGraph === "object" && "nodes" in branchGraph) {
-              const branchResult = validatePipelineGraph(
-                branchGraph as PipelineGraph,
-                primary,
-                true,
+              warnings.push(
+                ...validateGraphInternal(branchGraph as PipelineGraph, primary, true).result
+                  .warnings,
               );
-              warnings.push(...branchResult.warnings);
             }
           }
+        }
+
+        if (nodeType === "macro_if_else") {
+          // Defer downstream channel checks when branches disagree (matching PR #828)
+          if (new Set(branchChannelValues).size === 1) {
+            controlOutputChannels = branchChannelValues[0];
+          }
+        } else {
+          controlOutputChannels = Math.max(...branchChannelValues);
         }
       }
 
       // Calculate output channels for this node
-      if (nodeType === "thresholding_inrange") {
+      if (isControlNode) {
+        if (controlOutputChannels !== undefined) {
+          outputs[nodeId] = controlOutputChannels;
+        }
+      } else if (nodeType === "thresholding_inrange") {
         outputs[nodeId] = (node.params?.outputMode as string) === "masked_image" ? primary : 1;
       } else if (nodeType === "thresholding_percentile") {
         outputs[nodeId] = primary === 4 ? 4 : 1;
@@ -336,6 +380,9 @@ export function validatePipelineGraph(
       } else {
         outputs[nodeId] = OPERATOR_OUTPUT_CHANNELS[nodeType] ?? primary;
       }
+      if (outputs[nodeId] !== undefined) {
+        outputChannels = outputs[nodeId];
+      }
     }
   } catch (error) {
     // This fires for structural graph errors (e.g. an edge whose source/target node
@@ -345,8 +392,11 @@ export function validatePipelineGraph(
   }
 
   return {
-    valid: warnings.length === 0,
-    warnings,
-    hasReadImage,
+    result: {
+      valid: warnings.length === 0,
+      warnings,
+      hasReadImage,
+    },
+    outputChannels,
   };
 }

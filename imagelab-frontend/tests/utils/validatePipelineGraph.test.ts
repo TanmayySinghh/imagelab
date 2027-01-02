@@ -241,6 +241,190 @@ describe("validatePipelineGraph", () => {
       expect(result.valid).toBe(true);
       expect(result.warnings).toHaveLength(0);
     });
+
+    it("tracks grayscale output when both macro_if_else branches output grayscale", () => {
+      const graph: PipelineGraph = {
+        nodes: [
+          { id: "r", type: "basic_readimage", op: "basic_readimage", params: {} },
+          {
+            id: "c",
+            type: "macro_if_else",
+            op: "macro_if_else",
+            params: {},
+            branches: {
+              then: {
+                nodes: [
+                  {
+                    id: "g1",
+                    type: "imageconversions_grayimage",
+                    op: "imageconversions_grayimage",
+                    params: {},
+                  },
+                ],
+                edges: [],
+              },
+              else: {
+                nodes: [
+                  {
+                    id: "g2",
+                    type: "imageconversions_grayimage",
+                    op: "imageconversions_grayimage",
+                    params: {},
+                  },
+                ],
+                edges: [],
+              },
+            },
+          },
+          {
+            id: "o",
+            type: "thresholding_otsuthreshold",
+            op: "thresholding_otsuthreshold",
+            params: {},
+          },
+        ],
+        edges: [
+          { from: "r", to: "c" },
+          { from: "c", to: "o" },
+        ],
+      };
+      const result = validatePipelineGraph(graph, 3);
+      expect(result.valid).toBe(true);
+      expect(result.warnings).toHaveLength(0);
+    });
+
+    it("warns when both macro_if_else branches convert 1ch input to 3ch before gray-only step", () => {
+      const graph: PipelineGraph = {
+        nodes: [
+          { id: "r", type: "basic_readimage", op: "basic_readimage", params: {} },
+          {
+            id: "c",
+            type: "macro_if_else",
+            op: "macro_if_else",
+            params: {},
+            branches: {
+              then: {
+                nodes: [
+                  {
+                    id: "m1",
+                    type: "imageconversions_colormaps",
+                    op: "imageconversions_colormaps",
+                    params: {},
+                  },
+                ],
+                edges: [],
+              },
+              else: {
+                nodes: [
+                  {
+                    id: "m2",
+                    type: "imageconversions_colormaps",
+                    op: "imageconversions_colormaps",
+                    params: {},
+                  },
+                ],
+                edges: [],
+              },
+            },
+          },
+          {
+            id: "o",
+            type: "imageconversions_graytobinary",
+            op: "imageconversions_graytobinary",
+            params: {},
+          },
+        ],
+        edges: [
+          { from: "r", to: "c" },
+          { from: "c", to: "o" },
+        ],
+      };
+      const result = validatePipelineGraph(graph, 1);
+      expect(result.valid).toBe(false);
+      expect(result.warnings.find((w) => w.nodeId === "o")).toBeDefined();
+    });
+
+    it("uses max branch channel count for macro_blend downstream validation", () => {
+      const graph: PipelineGraph = {
+        nodes: [
+          { id: "r", type: "basic_readimage", op: "basic_readimage", params: {} },
+          {
+            id: "b",
+            type: "macro_blend",
+            op: "macro_blend",
+            params: {},
+            branches: {
+              left: { nodes: [], edges: [] },
+              right: {
+                nodes: [
+                  {
+                    id: "m",
+                    type: "imageconversions_colormaps",
+                    op: "imageconversions_colormaps",
+                    params: {},
+                  },
+                ],
+                edges: [],
+              },
+            },
+          },
+          {
+            id: "g",
+            type: "imageconversions_graytobinary",
+            op: "imageconversions_graytobinary",
+            params: {},
+          },
+        ],
+        edges: [
+          { from: "r", to: "b" },
+          { from: "b", to: "g" },
+        ],
+      };
+      const result = validatePipelineGraph(graph, 1);
+      expect(result.valid).toBe(false);
+      expect(result.warnings.find((w) => w.nodeId === "g")).toBeDefined();
+    });
+
+    it("defers downstream channel check when macro_if_else branches disagree on channels", () => {
+      const graph: PipelineGraph = {
+        nodes: [
+          { id: "r", type: "basic_readimage", op: "basic_readimage", params: {} },
+          {
+            id: "c",
+            type: "macro_if_else",
+            op: "macro_if_else",
+            params: {},
+            branches: {
+              then: {
+                nodes: [
+                  {
+                    id: "g1",
+                    type: "imageconversions_grayimage",
+                    op: "imageconversions_grayimage",
+                    params: {},
+                  },
+                ],
+                edges: [],
+              },
+              else: { nodes: [], edges: [] },
+            },
+          },
+          {
+            id: "o",
+            type: "thresholding_otsuthreshold",
+            op: "thresholding_otsuthreshold",
+            params: {},
+          },
+        ],
+        edges: [
+          { from: "r", to: "c" },
+          { from: "c", to: "o" },
+        ],
+      };
+      const result = validatePipelineGraph(graph, 3);
+      expect(result.valid).toBe(true);
+      expect(result.warnings).toHaveLength(0);
+    });
   });
 
   describe("complex pipelines", () => {
