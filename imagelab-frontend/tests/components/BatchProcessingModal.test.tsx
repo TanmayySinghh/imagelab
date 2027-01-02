@@ -126,4 +126,31 @@ describe("BatchProcessingModal status polling", () => {
     await advance(20000);
     expect(getBatchJobStatus).toHaveBeenCalledTimes(1);
   });
+
+  it("ignores Escape while a batch job is actively processing without an error", async () => {
+    vi.mocked(getBatchJobStatus).mockResolvedValue(processing);
+    const onClose = vi.fn();
+    await startBatch(onClose);
+    expect((screen.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("allows Escape to close once the job has finished", async () => {
+    vi.mocked(getBatchJobStatus).mockResolvedValue({
+      ...processing,
+      status: "completed",
+      processed_files: 1,
+      success_count: 1,
+    });
+    const onClose = vi.fn();
+    await startBatch(onClose);
+    expect((screen.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

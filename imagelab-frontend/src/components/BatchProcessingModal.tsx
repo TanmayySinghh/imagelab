@@ -81,16 +81,22 @@ export default function BatchProcessingModal({ graph, onClose }: BatchProcessing
     };
   }, []);
 
+  const isFinished =
+    summary?.status === "completed" ||
+    summary?.status === "failed" ||
+    summary?.status === "cancelled";
+  const isCloseBlocked = isSubmitting || isDownloading || (jobId !== null && !isFinished && !error);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmitting && !isDownloading) {
-        // Only allow close on Escape if not active in a blocker action
+      if (e.key === "Escape" && !isCloseBlocked) {
+        // Match the Close button guard so Escape cannot drop an active job's UI.
         onClose();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, isSubmitting, isDownloading]);
+  }, [onClose, isCloseBlocked]);
 
   // Polling logic when jobId is active
   useEffect(() => {
@@ -271,10 +277,6 @@ export default function BatchProcessingModal({ graph, onClose }: BatchProcessing
     setIsCancelling(false);
   };
 
-  const isFinished =
-    summary?.status === "completed" ||
-    summary?.status === "failed" ||
-    summary?.status === "cancelled";
   const isCancelled = summary?.status === "cancelled";
   const canDownload = summary?.status === "completed" || summary?.status === "failed";
   const progressPercent = summary
