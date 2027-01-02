@@ -136,12 +136,11 @@ async def create_batch_job(
 
     try:
         filenames = await asyncio.to_thread(save_files)
-    except HTTPException:
+        if not filenames:
+            raise HTTPException(status_code=400, detail="No valid images or videos uploaded")
+    except Exception:
         shutil.rmtree(job_dir, ignore_errors=True)
         raise
-
-    if not filenames:
-        raise HTTPException(status_code=400, detail="No valid images or videos uploaded")
 
     t_now = time.time()
     summary = {

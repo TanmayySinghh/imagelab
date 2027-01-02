@@ -1153,3 +1153,60 @@ def test_writer_frame_handles_gray_bgr_bgra_and_rejects_invalid_channels():
     two_ch = np.zeros((12, 16, 2), dtype=np.uint8)
     with pytest.raises(ValueError, match="grayscale, BGR, or BGRA"):
         batch_executor._writer_frame(two_ch)
+
+
+@pytest.mark.asyncio
+async def test_create_batch_job_cleans_up_dir_when_no_valid_files(tmp_path):
+    import io
+    from unittest.mock import MagicMock
+
+    from fastapi import BackgroundTasks, HTTPException, UploadFile
+
+    from app.routers import batch as batch_router
+
+    jobs_dir = tmp_path / "batch_jobs"
+    jobs_dir.mkdir()
+    with patch.object(batch_router, "JOBS_DIR", str(jobs_dir)):
+        req = MagicMock()
+        req.headers = {}
+        with pytest.raises(HTTPException) as exc_info:
+            await batch_router.create_batch_job(
+                request=req,
+                background_tasks=BackgroundTasks(),
+                pipeline='{"nodes":[],"edges":[]}',
+                image_format="png",
+                files=[UploadFile(file=io.BytesIO(b"abc"), filename="")],
+            )
+    assert exc_info.value.status_code == 400
+    assert list(jobs_dir.iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_create_batch_job_cleans_up_dir_on_unexpected_save_error(tmp_path):
+    import io
+    from unittest.mock import MagicMock
+
+    from fastapi import BackgroundTasks, UploadFile
+
+    from app.routers import batch as batch_router
+
+    class BrokenFile:
+        def read(self, _size=-1):
+            raise OSError("disk full")
+
+    jobs_dir = tmp_path / "batch_jobs"
+    jobs_dir.mkdir()
+    with patch.object(batch_router, "JOBS_DIR", str(jobs_dir)):
+        req = MagicMock()
+        req.headers = {}
+        uf = UploadFile(file=io.BytesIO(b""), filename="a.png")
+        uf.file = BrokenFile()
+        with pytest.raises(OSError, match="disk full"):
+            await batch_router.create_batch_job(
+                request=req,
+                background_tasks=BackgroundTasks(),
+                pipeline='{"nodes":[],"edges":[]}',
+                image_format="png",
+                files=[uf],
+            )
+    assert list(jobs_dir.iterdir()) == []
